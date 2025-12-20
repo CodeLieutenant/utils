@@ -2,6 +2,7 @@ package httputils
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/Oudwins/zog"
 )
+
+var ErrNotReaderFrom = errors.New("reader does not implement io.ReaderFrom interface")
 
 type ResponseEncoder interface {
 	Encode(http.ResponseWriter, int, ...any)
@@ -91,10 +94,10 @@ func (r Response) BadRequest() {
 	r.Error(http.StatusBadRequest, "bad request")
 }
 
-func (r Response) ValidationError(err zog.ZogIssueMap) {
+func (r Response) ValidationError(err zog.ZogIssueList) {
 	r.encoder.Encode(r.w, http.StatusUnprocessableEntity, map[string]any{
 		"message": "validation error",
-		"errors":  zog.Issues.SanitizeMapAndCollect(err),
+		"errors":  zog.Issues.FlattenAndCollect(err),
 	})
 }
 
@@ -120,7 +123,12 @@ func (r Response) SetHeader(key, value string) Response {
 }
 
 func (r Response) ReadFrom(src io.Reader) (int64, error) {
-	return r.w.(io.ReaderFrom).ReadFrom(src) //nolint:forcetypeassert
+	readerFrom, ok := r.w.(io.ReaderFrom)
+	if !ok {
+		return 0, ErrNotReaderFrom
+	}
+
+	return readerFrom.ReadFrom(src)
 }
 
 func (r Response) SetCookie(cookie *http.Cookie) Response {

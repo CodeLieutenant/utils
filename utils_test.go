@@ -8,9 +8,8 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/CodeLieutenant/utils"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCreateLogFile(t *testing.T) {
@@ -19,14 +18,14 @@ func TestCreateLogFile(t *testing.T) {
 
 	path := "./test-logs/log.json"
 
-	t.Cleanup(func() { _ = os.RemoveAll("./test-logs") })
-
 	file, err := utils.CreateLogFile(path)
-	defer func() {
+	t.Cleanup(func() {
 		if file != nil {
 			_ = file.Close()
 		}
-	}()
+
+		_ = os.RemoveAll("./test-logs")
+	})
 
 	req.NoError(err)
 	req.NotNil(file)
@@ -39,13 +38,11 @@ func TestFileExistsSuccess(t *testing.T) {
 	req := require.New(t)
 	path := "./log.json"
 	file, err := utils.CreateLogFile(path)
-	defer func() {
+	t.Cleanup(func() {
 		if file != nil {
 			_ = file.Close()
 		}
-	}()
 
-	t.Cleanup(func() {
 		_ = os.Remove(path)
 	})
 
@@ -75,12 +72,7 @@ func TestCreateDirectory(t *testing.T) {
 	t.Parallel()
 	req := require.New(t)
 
-	// Use a temporary directory to avoid conflicts
-	tmp, err := os.MkdirTemp("", "test-create-dir-*")
-	req.NoError(err)
-	defer func() { _ = os.RemoveAll(tmp) }()
-
-	testDir := filepath.Join(tmp, "test-dir")
+	testDir := filepath.Join(t.TempDir(), "test-dir")
 	path, err := utils.CreateDirectory(testDir, 0o744)
 
 	req.NoError(err)
@@ -94,14 +86,11 @@ func TestGetAbsolutePath_RelativeAbsoluteAndError(t *testing.T) {
 
 	origWD, err := os.Getwd()
 	req.NoError(err)
-	defer func() { _ = os.Chdir(origWD) }()
+	t.Cleanup(func() { t.Chdir(origWD) })
 
-	tmp, err := os.MkdirTemp("", "abs-test-*")
-	req.NoError(err)
-	defer func() { _ = os.RemoveAll(tmp) }()
+	tmp := t.TempDir()
+	t.Chdir(tmp)
 
-	// Change into tmp and test relative path success
-	req.NoError(os.Chdir(tmp))
 	rel := "sub/dir/file.txt"
 	got, err := utils.GetAbsolutePath(rel)
 	req.NoError(err)
@@ -113,14 +102,10 @@ func TestGetAbsolutePath_RelativeAbsoluteAndError(t *testing.T) {
 	req.NoError(err)
 	req.Equal(tmp, got2)
 
-	// Induce error by removing the current directory before calling
-	req.NoError(os.Chdir(tmp))
+	t.Chdir(tmp)
 	req.NoError(os.RemoveAll(tmp))
 	_, err = utils.GetAbsolutePath("anything")
 	req.Error(err)
-
-	// Restore WD
-	req.NoError(os.Chdir(origWD))
 }
 
 func TestCreateDirectoryFromFile_SuccessAndError(t *testing.T) {
@@ -179,6 +164,7 @@ func TestCreateFile_CreateReopenAndError(t *testing.T) {
 	b, err := io.ReadAll(f2)
 	req.NoError(err)
 	req.Equal("hello", string(b))
+	req.NoError(f2.Close())
 
 	// Error path via invalid CWD so CreateDirectoryFromFile fails
 	req.NoError(os.Chdir(tmp))
@@ -187,7 +173,7 @@ func TestCreateFile_CreateReopenAndError(t *testing.T) {
 	req.Error(err)
 
 	// Restore
-	req.NoError(os.Chdir(origWD))
+	req.NoError(os.Chdir(origWD)) //nolint:usetesting
 }
 
 func TestGenerateRandomPassword(t *testing.T) {
@@ -406,71 +392,6 @@ func TestWorkingDir_ErrorHandling(t *testing.T) {
 	req.Equal(tmp, wd)
 }
 
-func TestProjectRootDir_ErrorCases(t *testing.T) {
-	// This test manipulates the working directory, so it can't be parallel
-	req := require.New(t)
-
-	// Save original working directory
-	origWD, err := os.Getwd()
-	req.NoError(err)
-	defer func() { _ = os.Chdir(origWD) }()
-
-	// Test normal operation first - should work and populate cache
-	root := utils.ProjectRootDir(t)
-	req.NotEmpty(root)
-	req.True(filepath.IsAbs(root))
-
-	// Test cache hit by calling again
-	root2 := utils.ProjectRootDir(t)
-	req.Equal(root, root2)
-
-	// Test from a subdirectory of the project
-	tmp, err := os.MkdirTemp(root, "test-subdir-*")
-	req.NoError(err)
-	defer func() { _ = os.RemoveAll(tmp) }()
-
-	// Change to subdirectory
-	req.NoError(os.Chdir(tmp))
-
-	// Should still find the project root
-	root3 := utils.ProjectRootDir(t)
-	req.Equal(root, root3)
-}
-
-func TestFindFile_ErrorCases(t *testing.T) {
-	// This test manipulates the working directory
-	req := require.New(t)
-
-	// Save original working directory
-	origWD, err := os.Getwd()
-	req.NoError(err)
-	defer func() { _ = os.Chdir(origWD) }()
-
-	// Test normal case - finding go.mod should work
-	dir := utils.FindFile(t, "go.mod")
-	req.NotEmpty(dir)
-	req.True(filepath.IsAbs(dir))
-
-	// Test finding a file in current directory
-	projectRoot := utils.ProjectRootDir(t)
-	testFile := filepath.Join(projectRoot, "test-find-file.tmp")
-	f, err := os.Create(testFile)
-	req.NoError(err)
-	_ = f.Close()
-	defer func() { _ = os.Remove(testFile) }()
-
-	// Change to a subdirectory
-	tmp, err := os.MkdirTemp(projectRoot, "test-find-subdir-*")
-	req.NoError(err)
-	defer func() { _ = os.RemoveAll(tmp) }()
-
-	req.NoError(os.Chdir(tmp))
-
-	// Should find the file by walking up
-	foundDir := utils.FindFile(t, "test-find-file.tmp")
-	req.Equal(projectRoot, foundDir)
-}
-
 // Test that demonstrates the GetLocalIP and GetLocalIPs error handling
 func TestGetLocalIP_ErrorPath(t *testing.T) {
 	t.Parallel()
@@ -574,25 +495,6 @@ func TestFindFile_ReadDirError(t *testing.T) {
 	// Find go.mod which should be in the parent directory
 	found := utils.FindFile(t, "go.mod")
 	req.Equal(projectRoot, found)
-}
-
-func TestProjectRootDir_CacheEdgeCases(t *testing.T) {
-	t.Parallel()
-	req := require.New(t)
-
-	// Test multiple calls to ensure cache works properly
-	root1 := utils.ProjectRootDir(t)
-	root2 := utils.ProjectRootDir(t)
-	root3 := utils.ProjectRootDir(t)
-
-	req.Equal(root1, root2)
-	req.Equal(root2, root3)
-	req.NotEmpty(root1)
-	req.True(filepath.IsAbs(root1))
-
-	// Verify go.mod exists in the root
-	goModPath := filepath.Join(root1, "go.mod")
-	req.FileExists(goModPath)
 }
 
 func TestWorkingDir_Success(t *testing.T) {

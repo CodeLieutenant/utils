@@ -828,7 +828,6 @@ func TestReadFrom(t *testing.T) {
 	response := NewResponse(rr)
 	reader := strings.NewReader("test content")
 
-	require.Panics(t, func() {
-		_, _ = response.ReadFrom(reader)
-	})
+	_, err := response.ReadFrom(reader)
+	require.ErrorIs(t, err, ErrNotReaderFrom)
 }

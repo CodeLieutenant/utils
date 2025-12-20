@@ -282,9 +282,9 @@ func TestGetAllIntTypesOverflow(t *testing.T) {
 	p := simpleTestEnv()
 
 	// Set environment variables directly
-	_ = os.Setenv("INT8_OVER_TEST", "128")              // > 127
-	_ = os.Setenv("INT16_OVER_TEST", "40000")           // > 32767
-	_ = os.Setenv("INT32_OVER_TEST", "2147483648")      // > int32 max
+	_ = os.Setenv("INT8_OVER_TEST", "128")                  // > 127
+	_ = os.Setenv("INT16_OVER_TEST", "40000")               // > 32767
+	_ = os.Setenv("INT32_OVER_TEST", "2147483648")          // > int32 max
 	_ = os.Setenv("INT64_OVER_TEST", "9223372036854775808") // > int64 max
 	_ = os.Setenv("INT_STD_OVER_TEST", "9223372036854775808")
 
@@ -429,6 +429,7 @@ func TestGetKeyEnv(t *testing.T) {
 	// Test with valid hex key (32 bytes when decoded)
 	validHexKey := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" // 32 bytes hex
 	p.Set("CRYPTO_KEY_HEX", validHexKey)
+
 	defaultKey := []byte("defaultkey")
 	result := utils.GetKeyEnv(p, "CRYPTO_KEY_HEX", defaultKey)
 	require.NotEqual(t, defaultKey, result)
@@ -478,6 +479,7 @@ func TestNewEnv(t *testing.T) {
 			require.Contains(t, r.(string), "dotenv file not found")
 		}
 	}()
+
 	env = utils.NewEnv(false)
 	require.NotNil(t, env.EnvProvider)
 }
@@ -486,17 +488,12 @@ func TestLoadDotEnv_LoadError(t *testing.T) {
 	t.Parallel()
 
 	// Create a temporary directory for this test to avoid interfering with other tests
-	tmpDir, err := os.MkdirTemp("", "env-test-*")
-	require.NoError(t, err)
-	defer func() {
-		_ = os.RemoveAll(tmpDir)
-	}()
+	tmpDir := t.TempDir()
 
 	// Create an invalid .env file that will cause godotenv.Load to fail
 	invalidEnvContent := "INVALID_LINE_WITHOUT_EQUALS\n"
 	envFile := filepath.Join(tmpDir, ".env")
-	err = os.WriteFile(envFile, []byte(invalidEnvContent), 0o644)
-	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(envFile, []byte(invalidEnvContent), 0o644))
 
 	// This should not panic but should log an error and return
 	require.NotPanics(t, func() {
@@ -514,13 +511,14 @@ func TestOsEnvProvider(t *testing.T) {
 
 	// Clean up any existing value
 	originalValue := os.Getenv(testKey)
-	defer func() {
+
+	t.Cleanup(func() {
 		if originalValue != "" {
 			t.Setenv(testKey, originalValue)
 		} else {
 			t.Setenv(testKey, "")
 		}
-	}()
+	})
 
 	// Test Set
 	provider.Set(testKey, testValue)

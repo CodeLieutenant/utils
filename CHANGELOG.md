@@ -1,6 +1,10 @@
 # Changelog
 
-## [v0.1.0](https://github.com/CodeLieutenant/utils/releases/tag/v0.1.0) (2025-09-13)
+## [v0.1.1](https://github.com/CodeLieutenant/utils/releases/tag/v0.1.1) (2025-12-20)
+
+[Full Changelog](https://github.com/CodeLieutenant/utils/compare/v0.1.0...v0.1.1)
+
+## [v0.1.0](https://github.com/CodeLieutenant/utils/releases/tag/v0.1.1) (2025-09-13)
 
 [Full Changelog](https://github.com/CodeLieutenant/utils/compare/d5eb3757cf870360eda9c81337208f9da8112427...v0.1.0)
 

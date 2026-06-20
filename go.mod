@@ -4,7 +4,7 @@ go 1.25
 
 require (
 	github.com/Oudwins/zog v0.22.0
-	github.com/go-chi/chi/v5 v5.2.3
+	github.com/go-chi/chi/v5 v5.2.4
 	github.com/joho/godotenv v1.5.1
 	github.com/stretchr/testify v1.11.1
 	golang.org/x/crypto v0.46.0
